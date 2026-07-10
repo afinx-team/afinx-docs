@@ -1,0 +1,60 @@
+---
+title: Introduction
+description: Afinx is the financial data layer for Africa — one API for bank accounts, mobile money, statements, and identity.
+---
+
+Afinx gives your application a single, unified API for African financial data:
+bank accounts, mobile money wallets, parsed statements, normalized transactions,
+and identity verification (KYC).
+
+You authenticate every request with one Bearer token. There are two fully
+isolated environments — **sandbox** (self-serve) and **live** (requires
+approval) — so you can build end-to-end before touching real money.
+
+## What you can build
+
+<Cards>
+  <Card title="Connect accounts — Bridge" href="/docs/bridge">
+    Drop in a hosted widget so your users can link a bank or mobile-money
+    account. You get an item, accounts, and balances back.
+  </Card>
+  <Card title="Verify identity — KYC" href="/docs/kyc">
+    Run a hosted identity-verification flow (Ghana Card, passport, selfie) and
+    receive a pass / review / fail decision with match scores.
+  </Card>
+  <Card title="Parse statements — Documents" href="/docs/documents">
+    Upload PDF or CSV statements; Afinx parses them asynchronously into
+    normalized transactions.
+  </Card>
+  <Card title="Read transactions" href="/docs/transactions">
+    Pull normalized, paginated transactions across every connected account.
+  </Card>
+</Cards>
+
+## Core concepts
+
+| Concept | What it is |
+| --- | --- |
+| **Bearer token** | Your API key (`afinx_test_sk_…` / `afinx_live_sk_…`), sent on every request. |
+| **Item** | A single connection between a user and an institution, created via Bridge. |
+| **Account** | A bank account or mobile-money wallet belonging to an item. |
+| **Artifact** | An uploaded document (statement) being parsed. |
+| **Job** | An asynchronous unit of background work (e.g. parsing a statement). |
+| **Webhook** | An HTTPS endpoint Afinx calls when an event happens. |
+
+## Base URL & versioning
+
+Every endpoint lives under the `/v1` prefix:
+
+```
+https://api.afinx.co/v1
+```
+
+<Callout title="Sandbox first">
+  A sandbox key is issued automatically when you create your account. Everything
+  in these docs works against sandbox with no approval required — sandbox uses
+  test institutions and fixtures, so no real money or real bank credentials are
+  ever involved.
+</Callout>
+
+Next: [make your first call →](/docs/quickstart)

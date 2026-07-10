@@ -1,0 +1,106 @@
+---
+title: Transactions
+description: Read normalized, paginated transactions across every connected account.
+---
+
+Transactions are the normalized, deduplicated financial events Afinx derives
+from connected accounts and parsed statements — regardless of whether the source
+was a bank, a mobile-money wallet, or an uploaded statement.
+
+## List transactions
+
+```bash
+curl "https://api.afinx.co/v1/transactions?account_id=acc_…&limit=50" \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+```json
+{
+  "transactions": [
+    {
+      "id": "…",
+      "account_id": "acc_…",
+      "timestamp": "2026-05-21T14:03:00.000Z",
+      "amount": -50.25,
+      "currency": "GHS",
+      "description": "POS PURCHASE (REMOTE-ON-US)- NETFLIX COM",
+      "merchant": "Netflix",
+      "category": "subscriptions",
+      "counterparty_phone": null,
+      "institution": "ecobank"
+    },
+    {
+      "id": "…",
+      "account_id": "acc_…",
+      "timestamp": "2026-04-29T23:04:00.000Z",
+      "amount": 400,
+      "currency": "GHS",
+      "description": "MOMO_USER · Ecobank MobileApp · Transfer From Ecobank Mobile",
+      "merchant": "Ecobank MobileApp",
+      "category": "income",
+      "counterparty_phone": "+233598598874",
+      "institution": "mtn_momo"
+    }
+  ],
+  "nextCursor": "…"
+}
+```
+
+### Query parameters
+
+| Param | Type | Notes |
+| --- | --- | --- |
+| `account_id` | string? | Filter to one account. Omit to list across all your accounts. |
+| `category` | string? | Filter to one enriched category (e.g. `subscriptions`, `mobile_money`). |
+| `institution` | string? | Filter to one source institution (e.g. `ecobank`, `mtn_momo`). |
+| `limit` | number? | Page size (default 100, min 1). |
+| `cursor` | string? | Opaque cursor from a previous response's `nextCursor`. |
+
+### Transaction fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | Stable transaction identifier. |
+| `account_id` | string | The owning account. |
+| `timestamp` | string | ISO 8601 datetime. |
+| `amount` | number | Signed — negative for debits, positive for credits. |
+| `currency` | string | ISO currency code. |
+| `description` | string | Normalized description / narrative. |
+| `merchant` | string \| null | Enriched counterparty/merchant (e.g. `Netflix`, `MTN Mobile Money`). `null` until enriched. |
+| `category` | string \| null | Enriched category (see below). `null` until enriched. |
+| `counterparty_phone` | string \| null | Counterparty phone (MSISDN) when the source carries one (e.g. mobile money). `null` otherwise. |
+| `institution` | string \| null | Canonical source institution (`ecobank`, `mtn_momo`, …) — *who* the transaction is from. Distinct from `source` (how it was ingested). |
+
+## Enrichment
+
+Afinx derives a clean **merchant** and **category** from each transaction's raw
+narrative, so you don't have to parse bank strings yourself. Filter by category
+with the `category` query parameter.
+
+| Category | Examples |
+| --- | --- |
+| `income` | Salary, incoming transfers, money received |
+| `interest` | Savings / credit interest |
+| `mobile_money` | MTN MoMo, Telecel Cash, airtime & data |
+| `subscriptions` | Netflix, Spotify, GoDaddy, cloud services |
+| `shopping` | POS purchases, merchant payments |
+| `transfers` | Interbank transfers, cash-out, sent money |
+| `fees` | Card maintenance, transaction charges |
+| `other` | Anything not yet classified |
+
+<Callout type="info" title="Enrichment is rolling out">
+  `merchant` and `category` may be `null` on older transactions until they're
+  enriched. Newly ingested transactions are enriched on arrival.
+</Callout>
+
+## Pagination
+
+Transactions use **cursor-based** pagination. Pass the `nextCursor` from each
+response as the `cursor` of the next request. When `nextCursor` is `null`, you've
+reached the last page.
+
+```bash
+# page 2
+curl "https://api.afinx.co/v1/transactions?cursor=<nextCursor>&limit=50" \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```

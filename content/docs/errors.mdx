@@ -1,0 +1,54 @@
+---
+title: Errors
+description: HTTP status codes Afinx returns and the standard error response shape.
+---
+
+Afinx uses conventional HTTP status codes and a consistent JSON error body.
+
+## Error shape
+
+Every error response has this shape:
+
+```json
+{
+  "statusCode": 403,
+  "message": "Live API keys require approved production access. Apply via the dashboard.",
+  "error": "Forbidden"
+}
+```
+
+- `statusCode` — the HTTP status, repeated in the body.
+- `message` — a human-readable explanation (a string, or an array of strings for
+  field validation errors).
+- `error` — the status name.
+
+## Status codes
+
+| Status | Name | Meaning |
+| --- | --- | --- |
+| `400` | Bad Request | Validation failed, or the request isn't valid for the resource's current state. The `message` says which fields and why. |
+| `401` | Unauthorized | Missing or invalid Bearer token, or the key is expired / revoked. |
+| `403` | Forbidden | Authenticated, but not allowed — e.g. creating a live key without approved KYB. |
+| `404` | Not Found | The resource doesn't exist, or doesn't belong to your account. |
+| `409` | Conflict | A duplicate — e.g. re-registering something that already exists. |
+| `429` | Too Many Requests | Rate limit exceeded. Back off and retry. |
+| `502` | Bad Gateway | An upstream/delivery failure. Safe to retry. |
+| `500` | Internal Server Error | Something broke on our side. Safe to retry; contact support if it persists. |
+
+## Handling rate limits
+
+Sandbox traffic is limited per developer across rolling per-minute, per-hour, and
+per-day windows. On `429`, retry with exponential backoff rather than tight-
+looping.
+
+## Authentication errors
+
+A `401` almost always means the `Authorization` header is missing or malformed.
+It must be exactly:
+
+```
+Authorization: Bearer afinx_test_sk_…
+```
+
+If you're calling a **live** endpoint with a sandbox key (or vice versa), you'll
+get a `401`/`403` — check the prefix matches the environment you intend.

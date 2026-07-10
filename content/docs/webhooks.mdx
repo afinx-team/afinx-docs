@@ -1,0 +1,85 @@
+---
+title: Webhooks
+description: Subscribe to events and verify deliveries with HMAC-SHA256. Sandbox and live events never cross.
+---
+
+Webhooks push events to your server as they happen, so you don't have to poll.
+You register an HTTPS endpoint and a list of events; Afinx `POST`s a signed JSON
+payload to that endpoint whenever a matching event fires.
+
+Webhooks are managed from the dashboard (under your account session), scoped to a
+single environment.
+
+## Events
+
+| Event | Fires when |
+| --- | --- |
+| `statement.parsed` | A statement finished parsing successfully. |
+| `statement.needs_review` | No parser matched the statement format. |
+| `statement.failed` | Statement parsing failed terminally. |
+| `kyc.session.completed` | A KYC widget submission was received. |
+| `kyc.submission.review_completed` | A manual KYC review finished. |
+| `kyc.submission.sanctions_match_found` | A KYC watchlist (sanctions / PEP / adverse-media) hit. |
+| `kyc.submission.id_expired_warning` | A submitted ID is within 30 days of expiry. |
+
+<Callout type="warn" title="Environment isolation">
+  A webhook belongs to either sandbox or live. Sandbox events only deliver to
+  sandbox webhooks, and live events only to live webhooks — they never cross.
+</Callout>
+
+## Registering a webhook
+
+Create a webhook from the dashboard with:
+
+- **url** — your HTTPS endpoint.
+- **events** — the events to subscribe to (e.g. `["statement.parsed", "statement.failed"]`).
+- **environment** — `sandbox` (default) or `live`.
+
+Afinx returns a signing **secret** (`whsec_…`) shown on creation — store it to
+verify deliveries.
+
+## Delivery headers
+
+Every delivery includes:
+
+```
+X-Webhook-Signature:   sha256=<hmac>
+X-Webhook-Event:       statement.parsed
+X-Webhook-Environment: sandbox
+X-Webhook-Id:          <delivery uuid>
+X-Webhook-Timestamp:   2026-06-13T19:00:00.000Z
+```
+
+## Verifying signatures
+
+The signature is an HMAC-SHA256 of the raw request body, keyed with your
+webhook's secret, hex-encoded and prefixed with `sha256=`. Always compare using a
+constant-time function.
+
+```ts
+import crypto from 'node:crypto';
+
+function verify(rawBody: string, signature: string, secret: string) {
+  const expected =
+    'sha256=' +
+    crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+  return crypto.timingSafeEqual(
+    Buffer.from(expected),
+    Buffer.from(signature),
+  );
+}
+```
+
+<Callout title="Use the raw body">
+  Compute the HMAC over the exact bytes Afinx sent, before any JSON parsing or
+  re-serialization — otherwise the signature won't match.
+</Callout>
+
+## Retries
+
+A delivery is considered successful on a `2xx` response. Failed deliveries retry
+with backoff — **1 min → 5 min → 15 min** — up to **3 attempts**, after which the
+delivery is marked permanently failed. Each attempt times out after 5 seconds.
+
+You can inspect every delivery (status code, attempts, payload) and re-send a
+test event from the dashboard.

@@ -1,0 +1,66 @@
+---
+title: Authentication
+description: One Bearer token per key, across two isolated environments — sandbox is self-serve, live requires approval.
+---
+
+Afinx uses a single API token per key, sent as an HTTP `Authorization` header on
+every request:
+
+```bash
+Authorization: Bearer afinx_test_sk_…
+```
+
+There is no separate client ID or secret — the Bearer token is the whole
+credential. Keep it on your server; never ship it to a browser or mobile app.
+
+## Environments
+
+Keys belong to one of two environments, and the prefix tells you which:
+
+| Environment | Prefix | Access | Data |
+| --- | --- | --- | --- |
+| **Sandbox** | `afinx_test_sk_` | Self-serve, auto-issued at signup | Test institutions & fixtures |
+| **Live** | `afinx_live_sk_` | Requires approved KYB | Real accounts & money |
+
+<Callout title="Sandbox and live are fully isolated">
+  Keys, items, accounts, transactions, webhooks, and usage metrics never cross
+  between environments. A sandbox key can only see sandbox data, and sandbox
+  events never trigger live webhooks (or vice versa).
+</Callout>
+
+## Going live
+
+Creating a **live** key requires approved KYB (Know Your Business) on your
+account. Apply from the dashboard. Until you're approved, requesting a live key
+returns:
+
+```json
+{
+  "statusCode": 403,
+  "message": "Live API keys require approved production access. Apply via the dashboard.",
+  "error": "Forbidden"
+}
+```
+
+## Managing keys
+
+API keys are created and revoked from the dashboard (which authenticates with
+your dashboard session, not an API key).
+
+- **Create** — choose an environment; the full token is returned **once**. Afinx
+  stores only a prefix and the last four characters for display, plus a hash for
+  verification.
+- **List** — see every key by prefix, with `lastUsedAt` and active status. The
+  full secret is never shown again.
+- **Revoke** — disable a key immediately.
+
+<Callout type="warn" title="Rotating a leaked key">
+  If a key is exposed, revoke it from the dashboard and create a new one. Because
+  Afinx only stores a hash, we cannot recover a lost token — generate a fresh one.
+</Callout>
+
+## Rate limits
+
+Sandbox requests are rate-limited per developer across rolling windows
+(per-minute, per-hour, and per-day). When you exceed a window you'll receive a
+`429 Too Many Requests` — back off and retry. See [Errors](/docs/errors).

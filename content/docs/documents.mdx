@@ -1,0 +1,103 @@
+---
+title: Documents — Parse statements
+description: Upload PDF or CSV statements; Afinx parses them asynchronously into normalized transactions.
+---
+
+The Documents API ingests bank and mobile-money statements. You upload a file,
+Afinx enqueues a parse [job](/docs/jobs), and once parsing completes the document
+exposes normalized [transactions](/docs/transactions).
+
+## Upload a statement
+
+Send a `multipart/form-data` request with the file in the `file` field.
+
+```bash
+curl -X POST https://api.afinx.co/v1/documents \
+  -H "Authorization: Bearer afinx_test_sk_…" \
+  -F "file=@statement.pdf" \
+  -F "institution_hint=mtn-momo"
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `file` | binary | **Required.** PDF or CSV. Max 10 MB. |
+| `user_id` | string? | Your identifier for the end user. |
+| `account_id` | string? | Attribute the document to an existing account. |
+| `institution_hint` | string? | Helps parser selection (e.g. `mtn-momo`). |
+| `password` | string? | For encrypted PDFs. Used only to decrypt; never stored. |
+
+The response returns immediately with an `artifact_id` and a `job_id`:
+
+```json
+{
+  "artifact_id": "…",
+  "job_id": "…",
+  "status": "parsing"
+}
+```
+
+<Callout title="Uploads are idempotent">
+  Documents are de-duplicated by content hash per developer. Re-uploading the
+  same file returns the existing artifact. Re-uploading a file that previously
+  `failed` or landed in `needs_review` triggers a fresh parse.
+</Callout>
+
+## Poll for status
+
+Fetch the document by its `artifact_id` until it reaches a terminal state. (You
+can also watch the [job](/docs/jobs) or subscribe to a [webhook](/docs/webhooks).)
+
+```bash
+curl https://api.afinx.co/v1/documents/<artifact_id> \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+### Status values
+
+```
+uploaded → parsing → parsed | needs_review | failed
+```
+
+| Status | Meaning |
+| --- | --- |
+| `uploaded` | Received, not yet parsed. |
+| `parsing` | A parse job is running. |
+| `parsed` | Success — transactions are available. |
+| `needs_review` | No parser matched the format; needs attention. |
+| `failed` | Parsing failed terminally (see `error_code` / `error_message`). |
+
+### Parsed document fields
+
+Once `parsed`, the document includes parse metadata:
+
+```json
+{
+  "artifact_id": "…",
+  "status": "parsed",
+  "parser_used": "mtn-momo-gh",
+  "parse_confidence": 0.99,
+  "transaction_count": 142,
+  "account_id": "acc_…",
+  "period_start": "2026-05-01",
+  "period_end": "2026-05-31",
+  "opening_balance": 250.00,
+  "closing_balance": 1240.50,
+  "source_type": "upload",
+  "original_filename": "statement.pdf",
+  "created_at": "2026-06-13T19:00:00.000Z"
+}
+```
+
+Use the returned `account_id` to read the parsed
+[transactions](/docs/transactions).
+
+## List documents
+
+```bash
+curl "https://api.afinx.co/v1/documents?limit=50" \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+Optional query parameters: `source` (`upload`, `inbox`, `storage`, `sms`),
+`connection_id` (a Bridge `item_…`), and `limit` (1–100, default 50). Results are
+newest-first under a `documents` array.

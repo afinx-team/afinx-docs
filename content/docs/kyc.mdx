@@ -1,0 +1,147 @@
+---
+title: KYC — Verify identity
+description: Run a hosted identity-verification flow and receive a pass / review / fail decision with match scores and watchlist screening.
+---
+
+Afinx KYC is a hosted identity-verification flow. You create a **KYC session**,
+open the hosted widget, and the user submits their identity document (Ghana Card,
+passport, or driver's license) and a selfie. Afinx returns a **decision** —
+`pass`, `review`, or `fail` — with per-field match scores and watchlist
+screening. Optionally, it cross-checks the submitted name against a Bridge-linked
+account holder.
+
+<Callout type="info" title="Preview">
+  KYC session creation and result retrieval are currently available through the
+  dashboard **Playground**. A public API-key endpoint (matching Bridge's
+  `link-token` pattern) is on the roadmap. The hosted widget and webhook events
+  described below are live. Field names here match the API exactly.
+</Callout>
+
+## Flow
+
+<Steps>
+
+<Step>
+
+### Create a KYC session
+
+A session mints a `kyc_…` token valid for 30 minutes.
+
+```json
+// request
+{
+  "user_id": "your-end-user-id",
+  "redirect_uri": "https://yourapp.com/kyc/done",
+  "webhook_url": "https://yourapp.com/webhooks/afinx",
+  "connected_item_id": "item_…",
+  "metadata": { "plan": "premium" }
+}
+```
+
+```json
+// response
+{
+  "kycToken": "kyc_…",
+  "sessionId": "…",
+  "expiresAt": "2026-06-13T19:30:00.000Z"
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `user_id` | string? | Your identifier for the end user. |
+| `redirect_uri` | string? | Where to send the user after the widget completes. |
+| `webhook_url` | string? | URL for async KYC webhook events. |
+| `connected_item_id` | string? | A Bridge `item_…` to cross-check the account-holder name against. |
+| `metadata` | object? | Arbitrary key–value pairs. |
+
+</Step>
+
+<Step>
+
+### Open the hosted widget
+
+Send the user to the hosted KYC widget with the session token:
+
+```
+https://kyc.afinx.co/<kycToken>
+```
+
+The widget walks the user through ID capture and a selfie, then submits. On
+completion it returns a `public_kyc_…` token (popup/iframe) or redirects to your
+`redirect_uri`.
+
+</Step>
+
+<Step>
+
+### Read the result
+
+Exchange the public token (single-use, 10-minute TTL) for the full submission, or
+read it later from the dashboard. The submission contains the decision, match
+scores, watchlist screening, and the evidence outcomes:
+
+```json
+{
+  "submissionId": "…",
+  "sessionId": "…",
+  "connectedItemId": "item_…",
+  "idType": "ghana_card",
+  "idNumberMasked": "****9876",
+  "firstName": "Ama",
+  "lastName": "Mensah",
+  "dob": "1990-01-15",
+  "decision": "pass",
+  "decisionReason": "All checks passed",
+  "matchScores": {
+    "name":           { "match": "pass", "score": 0.98 },
+    "dob":            { "match": "pass", "score": 1 },
+    "id_number":      { "match": "pass", "score": 1 },
+    "account_holder": { "match": "pass", "score": 0.96 }
+  },
+  "watchlist": { "sanctions": "clear", "pep": "clear", "adverse_media": "clear" },
+  "evidence": {
+    "id_front_outcome": "happy",
+    "id_back_outcome": "happy",
+    "selfie_outcome": "happy"
+  },
+  "createdAt": "2026-06-13T19:05:00.000Z"
+}
+```
+
+</Step>
+
+</Steps>
+
+## Decisions
+
+The overall `decision` is the worst outcome across all checks:
+
+| Decision | Meaning |
+| --- | --- |
+| `pass` | All checks cleared. |
+| `review` | At least one check needs manual review (e.g. low confidence, possible watchlist hit). |
+| `fail` | At least one check failed (e.g. expired ID, no face match). |
+
+## Sandbox: scripting outcomes
+
+In sandbox you control the result deterministically by choosing the outcome for
+each captured artifact, so you can test every branch:
+
+| Field | Values |
+| --- | --- |
+| `id_front_outcome` / `id_back_outcome` | `happy`, `fail_expired`, `fail_no_match`, `review_low_confidence`, `review_sanctions` |
+| `selfie_outcome` | `happy`, `fail_liveness`, `review_low_quality` |
+
+Any `fail_*` ⇒ `fail`; otherwise any `review_*` ⇒ `review`; otherwise `pass`.
+
+## Webhook events
+
+Subscribe via [webhooks](/docs/webhooks) to receive KYC events:
+
+| Event | When |
+| --- | --- |
+| `kyc.session.completed` | Fired immediately when the widget submits a result. |
+| `kyc.submission.review_completed` | A manual review finished. |
+| `kyc.submission.sanctions_match_found` | A sanctions / PEP / adverse-media hit. |
+| `kyc.submission.id_expired_warning` | The submitted ID is within 30 days of expiry. |

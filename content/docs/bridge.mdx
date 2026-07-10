@@ -1,0 +1,183 @@
+---
+title: Bridge — Connect accounts
+description: Drop in a hosted widget so your users can link a bank or mobile-money account, then exchange a token for accounts and balances.
+---
+
+Bridge is Afinx's hosted account-linking flow. You mint a short-lived **link
+token** on your server, open the Bridge widget in the browser, and the user
+selects their institution and authenticates inside the widget. When they finish,
+the widget hands your app a **public token**, which your server exchanges for a
+durable **item** plus the user's accounts.
+
+## How it works
+
+<Steps>
+
+<Step>
+
+### Create a link token (server)
+
+Call `link-token` with your API key. The response is a `link_…` token that's
+valid for 30 minutes.
+
+```bash
+curl -X POST https://api.afinx.co/v1/bridge/link-token \
+  -H "Authorization: Bearer afinx_test_sk_…" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "your-end-user-id",
+    "productName": "Acme Money"
+  }'
+```
+
+```json
+{
+  "linkToken": "link_…",
+  "expiresAt": "2026-06-13T19:30:00.000Z"
+}
+```
+
+All request fields are optional:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `userId` | string | Your identifier for the end user. Echoed back on the item. |
+| `redirectUri` | string | Where to send the user after the widget closes (redirect mode). |
+| `webhookUrl` | string | URL to notify when linking succeeds. |
+| `metadata` | object | Arbitrary key–value pairs stored on the session. |
+| `productName` | string | Shown in the widget header (`Linking to {productName}`). Max 64 chars. |
+
+</Step>
+
+<Step>
+
+### Open the widget (client)
+
+Pass the link token to the browser and open Bridge. The widget itself needs no
+API key — the link token authorizes it.
+
+<Tabs items={['SDK', 'Hosted URL']}>
+
+<Tab value="SDK">
+
+```bash
+npm install @afinx/bridge-sdk
+```
+
+```ts
+import { createBridge } from '@afinx/bridge-sdk';
+
+const bridge = createBridge({ environment: 'sandbox' });
+
+bridge.open({
+  linkToken, // from your server
+  onSuccess: async (publicToken) => {
+    // Send publicToken to your backend to exchange (next step).
+    await fetch('/api/afinx/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ publicToken }),
+    });
+  },
+  onExit: () => console.log('User closed the widget'),
+  onError: (err) => console.error(err),
+});
+```
+
+</Tab>
+
+<Tab value="Hosted URL">
+
+Redirect the user (or embed an iframe) to the hosted widget:
+
+```
+https://bridge.afinx.co/<linkToken>
+```
+
+On success the widget posts a `BRIDGE_SUCCESS` message (popup/iframe mode) or
+redirects to your `redirectUri` with the public token (redirect mode).
+
+</Tab>
+
+</Tabs>
+
+</Step>
+
+<Step>
+
+### Exchange the public token (server)
+
+When the widget reports success it gives you a `public_…` token. Exchange it for
+an item and accounts. The public token is **single-use** and expires in 10
+minutes.
+
+```bash
+curl -X POST https://api.afinx.co/v1/bridge/exchange-token \
+  -H "Authorization: Bearer afinx_test_sk_…" \
+  -H "Content-Type: application/json" \
+  -d '{ "publicToken": "public_…" }'
+```
+
+```json
+{
+  "accessToken": "access_…",
+  "itemId": "item_…",
+  "institutionId": "mtn-momo-gh",
+  "institutionName": "MTN Mobile Money",
+  "institutionType": "telco",
+  "accounts": [
+    {
+      "accountId": "acc_…",
+      "accountName": "MoMo Wallet",
+      "accountType": "wallet",
+      "balance": 1240.50,
+      "currency": "GHS",
+      "msisdn": "233200000000",
+      "accountHolderName": "Ama Mensah"
+    }
+  ]
+}
+```
+
+</Step>
+
+</Steps>
+
+## The account object
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `accountId` | string | Use this as `account_id` when reading [transactions](/docs/transactions). |
+| `accountName` | string | Human-readable label. |
+| `accountType` | string | `checking`, `savings`, or `wallet`. |
+| `balance` | number | Current balance. |
+| `currency` | string | ISO currency code (e.g. `GHS`). |
+| `msisdn` | string? | Phone number, for mobile-money wallets. |
+| `accountHolderName` | string? | Name on the account, when available. |
+
+## Connection methods
+
+Different institutions link differently — the widget handles all of this for
+you:
+
+- **Credentials + MFA** — banks and mobile money. The user enters credentials;
+  Afinx challenges for OTP or USSD approval as needed.
+- **Email inbox (OAuth)** — the user connects a Gmail or Outlook / Microsoft 365
+  inbox. After they grant consent, Afinx scans the inbox for bank and
+  mobile-money statement emails and parses them automatically (see
+  [Documents](/docs/documents)). The widget opens the provider's consent screen
+  and completes the connection once the user approves — no credentials are
+  handled by your app or by Afinx.
+- **Statement upload** — for institutions without a direct connection, the user
+  uploads a statement, which Afinx parses (see [Documents](/docs/documents)).
+
+<Callout title="Sandbox is safe to demo">
+  In sandbox, Bridge uses test institutions and scripted scenarios (including
+  MTN MoMo Ghana). No real bank credentials are entered and no real money moves —
+  ideal for end-to-end testing and demos.
+</Callout>
+
+## Get notified
+
+Pass a `webhookUrl` when creating the link token, or register a
+[webhook](/docs/webhooks) to be notified when statements from a connection are
+parsed.

@@ -1,0 +1,80 @@
+---
+title: Jobs
+description: Track asynchronous background work — like statement parsing — to completion.
+---
+
+Some work is asynchronous. When you upload a [document](/docs/documents), Afinx
+enqueues a **job** (e.g. `document.parse`) and returns immediately. Jobs let you
+track that work to completion — as an alternative or complement to polling the
+resource or receiving a [webhook](/docs/webhooks).
+
+## Get a job
+
+```bash
+curl https://api.afinx.co/v1/jobs/<job_id> \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+```json
+{
+  "id": "…",
+  "type": "document.parse",
+  "status": "completed",
+  "user_id": null,
+  "artifact_id": "…",
+  "attempts": 1,
+  "max_attempts": 3,
+  "error_code": null,
+  "error_message": null,
+  "output": { "transaction_count": 142 },
+  "created_at": "2026-06-13T19:00:00.000Z",
+  "updated_at": "2026-06-13T19:00:08.000Z",
+  "started_at": "2026-06-13T19:00:01.000Z",
+  "completed_at": "2026-06-13T19:00:08.000Z",
+  "failed_at": null
+}
+```
+
+### Status values
+
+| Status | Meaning |
+| --- | --- |
+| `queued` | Waiting to run. |
+| `running` | In progress. |
+| `completed` | Finished successfully (`output` populated). |
+| `failed` | Exhausted retries (`error_code` / `error_message` populated). |
+| `cancelled` | Cancelled before completion. |
+
+Jobs retry automatically up to `max_attempts` with backoff.
+
+## List jobs
+
+```bash
+curl "https://api.afinx.co/v1/jobs?type=document.parse&limit=50" \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+Optional query parameters: `type`, `status`, `user_id`, `since` (ISO datetime),
+`limit` (default 50, max 200), and `cursor`. Results come back under `items` with
+a `next_cursor`.
+
+## Job events
+
+For a granular timeline of a single job, fetch its events:
+
+```bash
+curl "https://api.afinx.co/v1/jobs/<job_id>/events" \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+Each event has a `type` (`started`, `progress`, `completed`, `failed`,
+`cancelled`), an `attempt`, an optional `message`, and optional `data`.
+
+## Cancel a job
+
+Best-effort cancellation of a `queued` or `running` job:
+
+```bash
+curl -X POST https://api.afinx.co/v1/jobs/<job_id>/cancel \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```

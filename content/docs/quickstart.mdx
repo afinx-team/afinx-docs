@@ -1,0 +1,82 @@
+---
+title: Quickstart
+description: Make your first authenticated call against the Afinx sandbox in a few minutes.
+---
+
+This guide gets you from zero to your first successful API call against the
+sandbox.
+
+<Steps>
+
+<Step>
+
+### Get a sandbox key
+
+When you create an account, Afinx auto-issues a **sandbox** API key. Find it on
+the **API Keys** page of the dashboard. The full token is shown only once, so
+copy it somewhere safe — it looks like:
+
+```
+afinx_test_sk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+</Step>
+
+<Step>
+
+### Make an authenticated request
+
+Every request carries your key as a Bearer token. List the institutions
+available in the sandbox:
+
+```bash
+curl https://api.afinx.co/v1/bridge/institutions?country=GH \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+You'll get back a JSON array of banks and mobile-money providers you can connect.
+
+</Step>
+
+<Step>
+
+### Connect an account
+
+To let a user link an account, create a **link token** and open the
+[Bridge widget](/docs/bridge). For a no-code walkthrough, open the **Playground**
+in the dashboard and run the full connect flow end-to-end.
+
+</Step>
+
+<Step>
+
+### Read the data
+
+Once an account is connected (or a statement is parsed), pull normalized
+[transactions](/docs/transactions):
+
+```bash
+curl "https://api.afinx.co/v1/transactions?limit=50" \
+  -H "Authorization: Bearer afinx_test_sk_…"
+```
+
+</Step>
+
+</Steps>
+
+## Where to next
+
+<Cards>
+  <Card title="Authentication" href="/docs/authentication">
+    Keys, environments, and the sandbox → live path.
+  </Card>
+  <Card title="Bridge" href="/docs/bridge">
+    The full account-connection flow.
+  </Card>
+  <Card title="KYC" href="/docs/kyc">
+    Hosted identity verification.
+  </Card>
+  <Card title="Webhooks" href="/docs/webhooks">
+    Get notified when things happen.
+  </Card>
+</Cards>
